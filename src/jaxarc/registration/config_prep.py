@@ -96,6 +96,7 @@ def ensure_dataset_available(config: Any, dataset_key: str, auto_download: bool)
     """Ensure dataset exists and matches the requested dataset key.
 
     - If config.dataset exists but doesn't match the requested key, replace it.
+    - If it matches and was loaded (has a path or repo), keep it as given.
     - Load dataset config directly from packaged YAML (no Hydra init).
     - Ensure files are present via DatasetManager and fix dataset_path.
     """
@@ -117,6 +118,9 @@ def ensure_dataset_available(config: Any, dataset_key: str, auto_download: bool)
             str(current_ds.dataset_name).strip().lower()
             == str(desired_ds.dataset_name).strip().lower()
         )
+        # A bare JaxArcConfig() carries a default DatasetConfig with no path or
+        # repo; only a dataset config that was actually loaded is kept as given.
+        configured = same and bool(current_ds.dataset_path or current_ds.dataset_repo)
 
         # Preserve task_split if it differs from default (was modified by maybe_adjust_task_split)
         if hasattr(current_ds, "task_split") and hasattr(desired_ds, "task_split"):
@@ -128,12 +132,12 @@ def ensure_dataset_available(config: Any, dataset_key: str, auto_download: bool)
                     lambda d: d.task_split, desired_ds, current_ds.task_split
                 )
 
-        if not same:
-            logger.debug(
-                f"Overriding provided DatasetConfig '{current_ds.dataset_name}' with '{desired_ds.dataset_name}' from key '{dataset_key}'."
-            )
-
-        config = eqx.tree_at(lambda c: c.dataset, config, desired_ds)
+        if not configured:
+            if not same:
+                logger.debug(
+                    f"Overriding provided DatasetConfig '{current_ds.dataset_name}' with '{desired_ds.dataset_name}' from key '{dataset_key}'."
+                )
+            config = eqx.tree_at(lambda c: c.dataset, config, desired_ds)
     else:
         # No valid dataset found in config, set to desired
         config = eqx.tree_at(lambda c: c.dataset, config, desired_ds)
