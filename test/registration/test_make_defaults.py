@@ -80,3 +80,26 @@ def test_a_config_passed_in_is_used_as_given():
     assert params.max_episode_steps == 12
     assert params.reward.step_penalty == -0.5
     assert prepare_config(config, 7, "Mini") is config
+
+
+def test_matching_dataset_config_keeps_grid_size_overrides():
+    import equinox as eqx
+
+    from jaxarc.registration.config_prep import load_dataset_config
+    from jaxarc.wrappers import PointActionWrapper, SelectionAwareFlattenWrapper
+
+    mini_30 = eqx.tree_at(
+        lambda d: (d.max_grid_height, d.max_grid_width),
+        load_dataset_config("Mini"),
+        (30, 30),
+    )
+    config = eqx.tree_at(lambda c: c.dataset, JaxArcConfig(), mini_30)
+    ids = available_task_ids("Mini", config=config, auto_download=False)
+
+    env, params = make(f"Mini-{ids[0]}", config=config, auto_download=False)
+    wrapped = SelectionAwareFlattenWrapper(PointActionWrapper(env))
+
+    assert params.dataset.max_grid_height == 30
+    assert params.dataset.max_grid_width == 30
+    assert params.buffer.input_grids_examples.shape[-2:] == (30, 30)
+    assert wrapped.observation_space(params).shape[:2] == (30, 30)
